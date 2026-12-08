@@ -1,0 +1,709 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Hourglass Timeout</title>
+  <meta name="description" content="An animated hourglass that visualizes a timeout — sand drains as time runs out, then the hourglass flips." />
+  <style>
+    :root {
+      --accent: #ffb020;
+      --bg: #07080b;
+      --panel-border: rgba(255, 255, 255, 0.09);
+      --text: #f4f0e6;
+      --muted: rgba(244, 240, 230, 0.62);
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body { height: 100%; }
+
+    body {
+      margin: 0;
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: var(--text);
+      background: radial-gradient(1100px 700px at 50% 28%, #2b303c 0%, #12151c 52%, var(--bg) 100%);
+      overflow-x: hidden;
+    }
+
+    body::before {
+      content: "";
+      position: fixed; inset: 0; pointer-events: none;
+      background:
+        repeating-linear-gradient(to right, rgba(255,255,255,0.025) 0 1px, transparent 1px 72px),
+        repeating-linear-gradient(to bottom, rgba(255,255,255,0.02) 0 1px, transparent 1px 72px);
+      mask-image: radial-gradient(ellipse at center, black 40%, transparent 78%);
+    }
+
+    body::after {
+      content: "";
+      position: fixed; inset: 0; pointer-events: none;
+      background: radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,0.55) 100%);
+    }
+
+    .stage {
+      position: relative; z-index: 1;
+      min-height: 100dvh;
+      display: flex; flex-direction: column; align-items: center;
+      padding: clamp(18px, 4vh, 40px) 20px 28px;
+    }
+
+    .topbar {
+      width: min(1120px, 100%);
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+      color: var(--muted);
+      font-size: 12px; font-weight: 700; letter-spacing: 0.22em; text-transform: uppercase;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; color: var(--text); }
+    .brand-mark {
+      width: 22px; height: 22px; border-radius: 6px;
+      background: linear-gradient(180deg, #343945, #171a21);
+      border: 1px solid var(--panel-border);
+      display: grid; place-items: center;
+      color: var(--accent); font-size: 12px; line-height: 1;
+      flex: 0 0 auto;
+    }
+
+    .center {
+      flex: 1; width: 100%;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: clamp(18px, 3vh, 28px);
+      padding: 24px 0;
+    }
+
+    .plate {
+      position: relative;
+      width: min(560px, 94vw);
+      background: linear-gradient(180deg, rgba(255,255,255,0.055), rgba(255,255,255,0.02));
+      border: 1px solid var(--panel-border);
+      border-radius: clamp(20px, 3.5vw, 34px);
+      padding: clamp(18px, 3vw, 30px) clamp(18px, 3vw, 34px) clamp(20px, 3vw, 30px);
+      box-shadow: 0 30px 80px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.08);
+      backdrop-filter: blur(8px);
+      text-align: center;
+    }
+
+    .screw {
+      position: absolute; width: 9px; height: 9px; border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #8b93a3, #3a3f4a 60%, #14161b);
+      box-shadow: inset 0 0 0 1px rgba(0,0,0,0.5), 0 1px 1px rgba(255,255,255,0.12);
+    }
+    .screw::after {
+      content: ""; position: absolute; left: 1px; right: 1px; top: 50%; height: 1px;
+      background: rgba(0,0,0,0.65); transform: rotate(40deg);
+    }
+    .screw.tl { top: 12px; left: 12px; } .screw.tr { top: 12px; right: 12px; }
+    .screw.bl { bottom: 12px; left: 12px; } .screw.br { bottom: 12px; right: 12px; }
+
+    .plate-label {
+      display: flex; align-items: center; justify-content: space-between; gap: 20px;
+      min-height: 26px;
+      margin-bottom: 6px;
+      color: var(--muted);
+      font-size: 11px; font-weight: 700; letter-spacing: 0.24em; text-transform: uppercase;
+    }
+    .cycles {
+      padding: 6px 10px 5px; border-radius: 999px;
+      border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+      color: var(--accent);
+      background: color-mix(in srgb, var(--accent) 12%, transparent);
+      letter-spacing: 0.18em;
+    }
+
+    .hourglass-wrap {
+      height: min(50vh, 480px);
+      display: flex; align-items: center; justify-content: center;
+      perspective: 900px;
+    }
+    .hourglass-flip {
+      height: 100%;
+      aspect-ratio: 300 / 460;
+      transition: transform 0.9s cubic-bezier(0.65, 0, 0.25, 1);
+      will-change: transform;
+      transform-origin: 50% 50%;
+    }
+    .hourglass-flip svg { width: 100%; height: 100%; display: block; overflow: visible; }
+    .plate.is-done .hourglass-flip svg { animation: done-pulse 0.9s ease-in-out 2; }
+    @keyframes done-pulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.035); }
+    }
+
+    .sand { fill: var(--accent); }
+    .sand-stream { stroke: var(--accent); }
+    .sand-particle { fill: var(--accent); }
+
+    .remaining {
+      font-size: clamp(36px, 7vw, 56px);
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.02em;
+      line-height: 1;
+      margin-top: 4px;
+    }
+    .remaining-sub {
+      margin-top: 8px;
+      color: var(--muted);
+      font-size: 13px; font-weight: 650; letter-spacing: 0.14em; text-transform: uppercase;
+    }
+    .remaining-sub strong { color: var(--accent); }
+
+    .progress {
+      height: 8px; border-radius: 999px;
+      background: rgba(255,255,255,0.09);
+      margin-top: 18px;
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%; width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 70%, #fff), var(--accent));
+      transition: width 0.12s linear;
+    }
+
+    .status {
+      margin-top: 14px;
+      min-height: 20px;
+      color: var(--text);
+      font-size: 14px; font-weight: 650; letter-spacing: 0.06em;
+    }
+    .status.is-done { color: var(--accent); }
+
+    .presets, .controls {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px;
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid var(--panel-border);
+      background: rgba(255,255,255,0.045);
+      color: var(--text);
+      font: inherit;
+      font-size: 13px; font-weight: 650; letter-spacing: 0.04em;
+      padding: 10px 16px; border-radius: 999px;
+      cursor: pointer;
+      display: inline-flex; align-items: center; gap: 8px;
+      transition: background 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
+    }
+    .btn:hover { background: rgba(255,255,255,0.09); transform: translateY(-1px); }
+    .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .btn strong { color: var(--accent); font-weight: 800; }
+    .btn kbd {
+      font: inherit; font-size: 10px; color: var(--muted);
+      border: 1px solid rgba(255,255,255,0.16); border-bottom-width: 2px;
+      border-radius: 5px; padding: 1px 5px;
+    }
+    .btn.primary {
+      background: var(--accent);
+      border-color: transparent;
+      color: #16130c;
+      min-width: 132px; justify-content: center;
+    }
+    .btn.primary:hover { background: color-mix(in srgb, var(--accent) 85%, #fff); }
+    .btn.primary strong { color: #16130c; }
+    .btn[aria-pressed="true"] {
+      border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+      background: color-mix(in srgb, var(--accent) 14%, transparent);
+    }
+
+    .swatches {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 7px 10px; border-radius: 999px;
+      border: 1px solid var(--panel-border);
+      background: rgba(255,255,255,0.045);
+    }
+    .swatches-label {
+      font-size: 11px; font-weight: 700; letter-spacing: 0.14em;
+      text-transform: uppercase; color: var(--muted); padding-right: 2px;
+    }
+    .swatch {
+      width: 20px; height: 20px; border-radius: 50%;
+      border: 2px solid transparent; cursor: pointer; padding: 0;
+      transition: transform 0.15s ease, border-color 0.15s ease;
+    }
+    .swatch:hover { transform: scale(1.15); }
+    .swatch:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+    .swatch[aria-pressed="true"] { border-color: #fff; }
+
+    .hint {
+      color: rgba(244,240,230,0.38);
+      font-size: 12px; letter-spacing: 0.06em; text-align: center;
+    }
+    .hint kbd {
+      font: inherit; font-size: 10px; color: rgba(244,240,230,0.55);
+      border: 1px solid rgba(255,255,255,0.16); border-bottom-width: 2px;
+      border-radius: 5px; padding: 1px 5px;
+    }
+
+    @media (max-width: 560px) {
+      .topbar .top-right { display: none; }
+      .hourglass-wrap { height: min(46vh, 420px); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .hourglass-flip { transition: none; }
+      .plate.is-done .hourglass-flip svg { animation: none; }
+      .btn, .swatch, .progress-fill { transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <main class="stage">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">⌛</span>
+        <span>Hourglass Timeout</span>
+      </div>
+      <div class="top-right">Timeout Animation</div>
+    </header>
+
+    <section class="center">
+      <div class="plate" id="plate">
+        <span class="screw tl" aria-hidden="true"></span>
+        <span class="screw tr" aria-hidden="true"></span>
+        <span class="screw bl" aria-hidden="true"></span>
+        <span class="screw br" aria-hidden="true"></span>
+
+        <div class="plate-label">
+          <span>Timeout</span>
+          <span class="cycles" id="cycles">Cycles 0</span>
+        </div>
+
+        <div class="hourglass-wrap">
+          <div class="hourglass-flip" id="hourglassFlip">
+            <svg viewBox="0 0 300 460" role="img" aria-label="Animated hourglass showing time remaining">
+              <defs>
+                <linearGradient id="capGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0" stop-color="#3a3f4b" />
+                  <stop offset="0.5" stop-color="#22262f" />
+                  <stop offset="1" stop-color="#14161b" />
+                </linearGradient>
+                <linearGradient id="glassGrad" x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0" stop-color="#ffffff" stop-opacity="0.10" />
+                  <stop offset="0.5" stop-color="#ffffff" stop-opacity="0.02" />
+                  <stop offset="1" stop-color="#ffffff" stop-opacity="0.08" />
+                </linearGradient>
+                <clipPath id="topClip">
+                  <path d="M82,68 H218 C218,118 188,152 166,204 C161,216 157,222 150,230 C143,222 139,216 134,204 C112,152 82,118 82,68 Z" />
+                </clipPath>
+                <clipPath id="bottomClip">
+                  <path d="M134,256 C112,308 82,342 82,392 H218 C218,342 188,308 166,256 C161,244 157,238 150,230 C143,238 139,244 134,256 Z" />
+                </clipPath>
+              </defs>
+
+              <!-- Soft shadow -->
+              <ellipse cx="150" cy="452" rx="96" ry="7" fill="#000000" opacity="0.45" />
+
+              <!-- Pillars -->
+              <rect x="56" y="48" width="15" height="364" rx="7" fill="url(#capGrad)" stroke="#000" stroke-opacity="0.5" />
+              <rect x="229" y="48" width="15" height="364" rx="7" fill="url(#capGrad)" stroke="#000" stroke-opacity="0.5" />
+
+              <!-- Sand (clipped to the glass chambers) -->
+              <g id="topSandClip" clip-path="url(#topClip)">
+                <path id="topSand" class="sand" fill-opacity="0.96" d="" />
+              </g>
+              <g id="bottomSandClip" clip-path="url(#bottomClip)">
+                <path id="bottomSand" class="sand" fill-opacity="0.92" d="" />
+              </g>
+
+              <!-- Falling stream + grains -->
+              <line id="sandStream" class="sand-stream" x1="150" y1="212" x2="150" y2="380"
+                    stroke-width="3.5" stroke-linecap="round" opacity="0" />
+              <g id="particles"></g>
+
+              <!-- Glass -->
+              <path fill="url(#glassGrad)" stroke="rgba(255,255,255,0.55)" stroke-width="3"
+                    d="M82,68 H218 C218,118 188,152 166,204 C161,216 157,222 150,230 C143,222 139,216 134,204 C112,152 82,118 82,68 Z" />
+              <path fill="url(#glassGrad)" stroke="rgba(255,255,255,0.55)" stroke-width="3"
+                    d="M134,256 C112,308 82,342 82,392 H218 C218,342 188,308 166,256 C161,244 157,238 150,230 C143,238 139,244 134,256 Z" />
+
+              <!-- Glass highlights -->
+              <path d="M98,92 C100,128 118,156 132,188" fill="none" stroke="#ffffff" stroke-opacity="0.35" stroke-width="5" stroke-linecap="round" />
+              <path d="M202,92 C200,128 182,156 168,188" fill="none" stroke="#ffffff" stroke-opacity="0.16" stroke-width="5" stroke-linecap="round" />
+
+              <!-- Neck ring -->
+              <rect x="137" y="223" width="26" height="14" rx="7" fill="url(#capGrad)" stroke="#000" stroke-opacity="0.55" stroke-width="1.5" />
+
+              <!-- Caps -->
+              <rect x="46" y="20" width="208" height="30" rx="10" fill="url(#capGrad)" stroke="#000" stroke-opacity="0.6" stroke-width="1.5" />
+              <rect x="46" y="410" width="208" height="30" rx="10" fill="url(#capGrad)" stroke="#000" stroke-opacity="0.6" stroke-width="1.5" />
+              <circle cx="66" cy="35" r="4" fill="#0b0c0f" /><circle cx="234" cy="35" r="4" fill="#0b0c0f" />
+              <circle cx="66" cy="425" r="4" fill="#0b0c0f" /><circle cx="234" cy="425" r="4" fill="#0b0c0f" />
+            </svg>
+          </div>
+        </div>
+
+        <div class="remaining" id="remaining">01:00</div>
+        <div class="remaining-sub"><strong id="percent">0%</strong> remaining</div>
+
+        <div class="progress" role="progressbar" id="progressbar" aria-label="Time remaining"
+             aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div class="progress-fill" id="progressFill"></div>
+        </div>
+
+        <p class="status" id="status" role="status">Ready — press Start</p>
+      </div>
+
+      <div class="presets" role="group" aria-label="Timeout duration">
+        <button class="btn preset" type="button" data-seconds="10" aria-pressed="false">10s</button>
+        <button class="btn preset" type="button" data-seconds="30" aria-pressed="false">30s</button>
+        <button class="btn preset" type="button" data-seconds="60" aria-pressed="true">1 min</button>
+        <button class="btn preset" type="button" data-seconds="120" aria-pressed="false">2 min</button>
+        <button class="btn preset" type="button" data-seconds="300" aria-pressed="false">5 min</button>
+      </div>
+
+      <div class="controls">
+        <button class="btn primary" id="btn-play" type="button"><span id="play-label">▶ Start</span></button>
+        <button class="btn" id="btn-reset" type="button">Reset <kbd>R</kbd></button>
+        <button class="btn" id="btn-flip" type="button">Flip hourglass <kbd>F</kbd></button>
+        <button class="btn" id="btn-auto" type="button" aria-pressed="true">Auto-flip <strong id="auto-state">On</strong> <kbd>A</kbd></button>
+        <span class="swatches" role="group" aria-label="Sand color">
+          <span class="swatches-label">Sand</span>
+          <button class="swatch" type="button" data-accent="#ffb020" style="background:#ffb020" aria-label="Amber sand" aria-pressed="true"></button>
+          <button class="swatch" type="button" data-accent="#f4f0e6" style="background:#f4f0e6" aria-label="White sand" aria-pressed="false"></button>
+          <button class="swatch" type="button" data-accent="#3dffa0" style="background:#3dffa0" aria-label="Mint sand" aria-pressed="false"></button>
+          <button class="swatch" type="button" data-accent="#38bdf8" style="background:#38bdf8" aria-label="Sky sand" aria-pressed="false"></button>
+          <button class="swatch" type="button" data-accent="#fb7185" style="background:#fb7185" aria-label="Rose sand" aria-pressed="false"></button>
+        </span>
+      </div>
+
+      <p class="hint"><kbd>Space</kbd> start / pause &nbsp;·&nbsp; <kbd>R</kbd> reset &nbsp;·&nbsp; <kbd>F</kbd> flip &nbsp;·&nbsp; <kbd>A</kbd> auto-flip</p>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      "use strict";
+
+      var SVGNS = "http://www.w3.org/2000/svg";
+      var reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+      var plateEl = document.getElementById("plate");
+      var flipEl = document.getElementById("hourglassFlip");
+      var topSandEl = document.getElementById("topSand");
+      var bottomSandEl = document.getElementById("bottomSand");
+      var topSandClipEl = document.getElementById("topSandClip");
+      var bottomSandClipEl = document.getElementById("bottomSandClip");
+      var streamEl = document.getElementById("sandStream");
+      var particlesEl = document.getElementById("particles");
+      var remainingEl = document.getElementById("remaining");
+      var percentEl = document.getElementById("percent");
+      var progressbarEl = document.getElementById("progressbar");
+      var progressFillEl = document.getElementById("progressFill");
+      var statusEl = document.getElementById("status");
+      var cyclesEl = document.getElementById("cycles");
+      var btnPlay = document.getElementById("btn-play");
+      var playLabel = document.getElementById("play-label");
+      var btnReset = document.getElementById("btn-reset");
+      var btnFlip = document.getElementById("btn-flip");
+      var btnAuto = document.getElementById("btn-auto");
+      var autoStateEl = document.getElementById("auto-state");
+      var presetBtns = Array.prototype.slice.call(document.querySelectorAll(".preset"));
+      var swatches = Array.prototype.slice.call(document.querySelectorAll(".swatch"));
+
+      var duration = 60;       // seconds
+      var elapsed = 0;
+      var running = false;
+      var finished = false;
+      var autoFlip = true;
+      var flipped = false;     // source chamber is the local bottom chamber
+      var rotation = 0;        // accumulated wrapper rotation (deg)
+      var cycles = 0;
+      var lastTs = null;
+      var rafId = null;
+      var lastShownSecond = -1;
+
+      // --- Sand grains ---
+      var particles = [];
+      for (var i = 0; i < 26; i++) {
+        var c = document.createElementNS(SVGNS, "circle");
+        c.setAttribute("class", "sand-particle");
+        c.setAttribute("r", (1.4 + Math.random() * 1.3).toFixed(1));
+        c.setAttribute("opacity", "0");
+        particlesEl.appendChild(c);
+        particles.push({
+          el: c,
+          phase: Math.random(),
+          speed: 0.8 + Math.random() * 0.5,
+          jitter: (Math.random() - 0.5) * 3,
+          seed: Math.random() * Math.PI * 2
+        });
+      }
+
+      function mapPoint(x, y) {
+        return flipped ? [300 - x, 460 - y] : [x, y];
+      }
+
+      function pathFromPoints(points) {
+        var mapped = points.map(function (p) { return mapPoint(p[0], p[1]); });
+        return "M" + mapped.map(function (p) {
+          return p[0].toFixed(1) + "," + p[1].toFixed(1);
+        }).join(" L") + " Z";
+      }
+
+      function formatTime(totalSeconds) {
+        var s = Math.max(0, Math.ceil(totalSeconds));
+        var m = Math.floor(s / 60);
+        var rest = s % 60;
+        return String(m).padStart(2, "0") + ":" + String(rest).padStart(2, "0");
+      }
+
+      function setStatus(text, isDone) {
+        statusEl.textContent = text;
+        statusEl.classList.toggle("is-done", !!isDone);
+      }
+
+      function updatePlayButton() {
+        playLabel.textContent = running ? "❚❚ Pause" : (finished ? "▶ Start again" : (elapsed > 0 ? "▶ Resume" : "▶ Start"));
+      }
+
+      // Draw sand for progress p (0 = full top, 1 = empty top).
+      function drawSand(p) {
+        // Source (top) sand: surface sinks toward the neck as it drains.
+        var surfaceY = 92 + p * 104;                          // 92 -> 196
+        var halfW = 8 + 62 * Math.pow(1 - p, 0.65);           // 70 -> 8
+        var dip = Math.min(16, halfW * 0.32);
+        if (p < 0.999) {
+          topSandEl.setAttribute("d", pathFromPoints([
+            [150 - halfW, surfaceY],
+            [150, surfaceY + dip],
+            [150 + halfW, surfaceY],
+            [157, 214],
+            [143, 214]
+          ]));
+        } else {
+          topSandEl.setAttribute("d", "");
+        }
+
+        // Destination (bottom) sand: a growing pile with a small crater.
+        var fill = Math.max(0.004, p);
+        var halfWb = Math.min(70, 8 + 62 * Math.pow(fill, 0.55));
+        var peakY = 386 - 84 * Math.pow(fill, 0.75);
+        bottomSandEl.setAttribute("d", pathFromPoints([
+          [150 - halfWb, 388],
+          [140, peakY + 3],
+          [150, peakY + 9],
+          [160, peakY + 3],
+          [150 + halfWb, 388]
+        ]));
+
+        // Clips follow the chamber that is visually on top / bottom.
+        topSandClipEl.setAttribute("clip-path", flipped ? "url(#bottomClip)" : "url(#topClip)");
+        bottomSandClipEl.setAttribute("clip-path", flipped ? "url(#topClip)" : "url(#bottomClip)");
+
+        // Stream from neck to the pile.
+        var from = mapPoint(150, 210);
+        var to = mapPoint(150, peakY + 6);
+        streamEl.setAttribute("x1", from[0].toFixed(1));
+        streamEl.setAttribute("y1", from[1].toFixed(1));
+        streamEl.setAttribute("x2", to[0].toFixed(1));
+        streamEl.setAttribute("y2", to[1].toFixed(1));
+        var streamOpacity = 0;
+        if (p < 0.999 && p > 0.001) streamOpacity = running ? 0.95 : 0.3;
+        streamEl.setAttribute("opacity", streamOpacity.toFixed(2));
+
+        return peakY;
+      }
+
+      function drawParticles(peakY, dt) {
+        var show = running && !reducedMotion;
+        var targetY = peakY + 5;
+        particles.forEach(function (particle) {
+          if (!show) {
+            particle.el.setAttribute("opacity", "0");
+            return;
+          }
+          particle.phase += dt * particle.speed * 1.6;
+          if (particle.phase > 1) particle.phase -= 1;
+          var y = 212 + particle.phase * (targetY - 212);
+          var x = 150 + particle.jitter + Math.sin(particle.seed + particle.phase * 14) * 0.7;
+          var pt = mapPoint(x, y);
+          particle.el.setAttribute("cx", pt[0].toFixed(1));
+          particle.el.setAttribute("cy", pt[1].toFixed(1));
+          var fade = Math.min(particle.phase / 0.12, (1 - particle.phase) / 0.12, 1);
+          particle.el.setAttribute("opacity", (0.9 * Math.max(0, fade)).toFixed(2));
+        });
+      }
+
+      function updateDisplay() {
+        var p = duration > 0 ? Math.min(1, elapsed / duration) : 0;
+        var peakY = drawSand(p);
+        if (!running) drawParticles(peakY, 0);
+
+        var remaining = Math.max(0, duration - elapsed);
+        remainingEl.textContent = formatTime(remaining);
+        var pct = Math.round((1 - p) * 100);
+        percentEl.textContent = pct + "%";
+        progressFillEl.style.width = (p * 100).toFixed(1) + "%";
+        progressbarEl.setAttribute("aria-valuenow", String(pct));
+        cyclesEl.textContent = "Cycles " + cycles;
+
+        var shownSecond = Math.ceil(remaining);
+        if (shownSecond !== lastShownSecond) {
+          lastShownSecond = shownSecond;
+          document.title = formatTime(remaining) + " · Hourglass Timeout";
+        }
+        return p;
+      }
+
+      function flipHourglass() {
+        flipped = !flipped;
+        rotation += 180;
+        flipEl.style.transform = "rotate(" + rotation + "deg)";
+      }
+
+      function handleTimeout() {
+        cycles += 1;
+        if (autoFlip) {
+          // Sand currently sits in the bottom chamber; flipping the
+          // hourglass carries it to the top for the next cycle.
+          flipHourglass();
+          elapsed = 0;
+          lastTs = null;
+          setStatus("Time's up — hourglass flipped, next cycle running");
+          updateDisplay();
+        } else {
+          elapsed = duration;
+          running = false;
+          finished = true;
+          plateEl.classList.add("is-done");
+          setStatus("⏰ Time's up", true);
+          updatePlayButton();
+          updateDisplay();
+        }
+      }
+
+      function frame(ts) {
+        if (!running) return;
+        if (lastTs === null) lastTs = ts;
+        var dt = Math.min(0.1, (ts - lastTs) / 1000);
+        lastTs = ts;
+        elapsed += dt;
+
+        if (elapsed >= duration) {
+          handleTimeout();
+        } else {
+          var p = Math.min(1, elapsed / duration);
+          var peakY = drawSand(p);
+          drawParticles(peakY, dt);
+          updateDisplay();
+        }
+        if (running) rafId = requestAnimationFrame(frame);
+      }
+
+      function start() {
+        if (finished) {
+          resetTimer();
+        }
+        running = true;
+        lastTs = null;
+        plateEl.classList.remove("is-done");
+        setStatus("Running…");
+        updatePlayButton();
+        if (rafId) cancelAnimationFrame(rafId);
+        rafId = requestAnimationFrame(frame);
+      }
+
+      function pause() {
+        running = false;
+        if (rafId) cancelAnimationFrame(rafId);
+        rafId = null;
+        lastTs = null;
+        setStatus("Paused");
+        updatePlayButton();
+        updateDisplay();
+      }
+
+      function resetTimer() {
+        running = false;
+        finished = false;
+        elapsed = 0;
+        cycles = 0;
+        lastTs = null;
+        if (rafId) cancelAnimationFrame(rafId);
+        rafId = null;
+        plateEl.classList.remove("is-done");
+        setStatus("Ready — press Start");
+        updatePlayButton();
+        updateDisplay();
+      }
+
+      function togglePlay() {
+        if (running) pause(); else start();
+      }
+
+      btnPlay.addEventListener("click", togglePlay);
+      btnReset.addEventListener("click", resetTimer);
+
+      btnFlip.addEventListener("click", function () {
+        var wasRunning = running;
+        running = false;
+        if (rafId) cancelAnimationFrame(rafId);
+        rafId = null;
+        finished = false;
+        elapsed = 0;
+        flipHourglass();
+        setStatus(wasRunning ? "Flipped — press Start for the next cycle" : "Flipped");
+        updatePlayButton();
+        updateDisplay();
+      });
+
+      btnAuto.addEventListener("click", function () {
+        autoFlip = !autoFlip;
+        btnAuto.setAttribute("aria-pressed", String(autoFlip));
+        autoStateEl.textContent = autoFlip ? "On" : "Off";
+      });
+
+      presetBtns.forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var wasRunning = running;
+          duration = parseInt(btn.getAttribute("data-seconds"), 10) || 60;
+          presetBtns.forEach(function (b) { b.setAttribute("aria-pressed", "false"); });
+          btn.setAttribute("aria-pressed", "true");
+          elapsed = 0;
+          finished = false;
+          plateEl.classList.remove("is-done");
+          if (wasRunning) {
+            lastTs = null;
+            setStatus("Running…");
+            updateDisplay();
+          } else {
+            setStatus("Ready — press Start");
+            updatePlayButton();
+            updateDisplay();
+          }
+        });
+      });
+
+      swatches.forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          document.documentElement.style.setProperty("--accent", btn.getAttribute("data-accent"));
+          swatches.forEach(function (b) { b.setAttribute("aria-pressed", "false"); });
+          btn.setAttribute("aria-pressed", "true");
+        });
+      });
+
+      document.addEventListener("keydown", function (e) {
+        if (e.metaKey || e.ctrlKey || e.altKey) return;
+        var target = e.target;
+        var onButton = target && target.closest && target.closest("button");
+        var onInput = target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT");
+        if (onInput) return;
+
+        if (e.key === " ") {
+          if (!onButton) { e.preventDefault(); togglePlay(); }
+        } else if (e.key.toLowerCase() === "r") {
+          resetTimer();
+        } else if (e.key.toLowerCase() === "f") {
+          btnFlip.click();
+        } else if (e.key.toLowerCase() === "a") {
+          btnAuto.click();
+        }
+      });
+
+      updatePlayButton();
+      updateDisplay();
+    })();
+  </script>
+</body>
+</html>
